@@ -245,12 +245,11 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
   end
 
   test "Ctrl-C on a foreground command keeps the status of a background job for `jobs`" do
-    # Without job control the background job shares the helper's
-    # process group, so the Ctrl-C ends it as well, and its end must
-    # reach rubish's job table rather than be swallowed by the helper's
-    # reap. The foreground command ignores SIGINT so that the job is the
-    # only child to die within the helper's reap window.
-    @shell.submit_and_wait("/bin/sleep 100 &")
+    # The background job ends while the helper reaps its process group
+    # after the Ctrl-C (the foreground command ignores SIGINT, so the job
+    # is the only child to end in that window), and its status must
+    # reach rubish's job table rather than be swallowed by the reap.
+    @shell.submit_and_wait("(/bin/sleep 0.6; exit 3) &")
     @shell.read_available_output
     @shell.submit_line(%q{/bin/sh -c "trap \"\" INT; /bin/sleep 1"})
     sleep 0.5
@@ -261,7 +260,7 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
     @shell.read_available_output
     @shell.submit_and_wait("jobs")
     out = @shell.read_available_output
-    assert_match(/\[1\]\+\s+Interrupt/, out, "jobs should report the job ended by the Ctrl-C:\n#{out}")
+    assert_match(/\[1\]\+\s+(Exit 3|Interrupt)/, out, "jobs should report the job's end:\n#{out}")
   end
 
   test "an interrupted command reports exit status 130, not the previous command's" do
