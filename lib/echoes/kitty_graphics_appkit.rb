@@ -8,10 +8,11 @@ module Echoes
     # AppKit + CoreGraphics-backed PNG decoder, isolated in its own
     # file so headless tests don't pull CoreGraphics into the
     # process. Decoding takes raw PNG bytes through
-    # NSBitmapImageRep → CGImage → CGBitmapContext (RGBA8 layout we
-    # control), then reads the bitmap context's backing buffer as a
-    # Ruby string. Format conversion (palette PNG, 16-bit, etc.) is
-    # handled inside CoreGraphics so we always get RGBA8 out.
+    # NSBitmapImageRep → CGImage, which the renderer draws as it is;
+    # raw RGB/RGBA transmissions and SVG snapshots go through a
+    # CGBitmapContext (RGBA8 layout we control) whose backing buffer
+    # is read as a Ruby string. Format conversion (palette PNG,
+    # 16-bit, etc.) is CoreGraphics' business either way.
     module AppKitPng
       CG = Fiddle.dlopen('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
 
@@ -51,6 +52,9 @@ module Echoes
       )
       ImageRelease = Fiddle::Function.new(
         CG['CGImageRelease'], [P], V
+      )
+      ImageRetain = Fiddle::Function.new(
+        CG['CGImageRetain'], [P], P
       )
 
       # kCGImageAlphaNone — source RGB has no alpha channel (24bpp)
@@ -100,7 +104,30 @@ module Echoes
         cgimage = ObjC::MSG_PTR.call(rep, ObjC.sel('CGImage'))
         return nil if cgimage.null?
 
-        cgimage_to_rgba(cgimage, width, height)
+        static_image(rep, cgimage, width, height)
+      end
+
+      # A static image is the decoder's own CGImage, kept as it is:
+      # drawing it into an RGBA context and copying that out again
+      # cost tens of milliseconds for a few megapixels, only for the
+      # renderer to wrap the copy in a CGImage once more. The CGImage
+      # is retained for as long as the image hash lives, as is the
+      # rep, whose bitmap the CGImage may be backed by; both go when
+      # the hash is collected, the way the RGBA string used to.
+      def static_image(rep, cgimage, width, height)
+        ObjC.retain(rep)
+        retained = ImageRetain.call(cgimage)
+        image = {cg_image: Fiddle::Pointer.new(retained.to_i), width: width, height: height}
+        ObjectSpace.define_finalizer(image, releaser(rep.to_i, retained.to_i))
+        image
+      end
+
+      # Built apart from the hash so the finalizer does not close over it.
+      def releaser(rep_addr, cg_addr)
+        proc do
+          ImageRelease.call(Fiddle::Pointer.new(cg_addr))
+          ObjC.release(Fiddle::Pointer.new(rep_addr))
+        end
       end
 
       # GIF frames spec a 0 ms duration to mean "browser default"

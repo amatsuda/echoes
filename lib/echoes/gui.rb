@@ -3677,7 +3677,7 @@ module Echoes
     def blit_kitty_placement(pl, px, py, pane_rows)
       img = pl[:image]
       return unless img && img[:width].to_i > 0 && img[:height].to_i > 0
-      return unless img[:animated] || img[:rgba]
+      return unless img[:animated] || img[:rgba] || img[:cg_image]
       return if pl[:anchor_row] + pl[:cell_rows] <= 0   # fully scrolled off above
       return if pl[:anchor_row] >= pane_rows             # below visible
 

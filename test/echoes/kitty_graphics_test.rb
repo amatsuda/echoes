@@ -777,6 +777,19 @@ class Echoes::KittyGraphicsDecodeBombsTest < Test::Unit::TestCase
     refute ok.dimensions_ok?(0, 10)
     refute ok.dimensions_ok?(10, -1)
   end
+
+  # A 1x1 PNG, the smallest real image the decoder will take.
+  ONE_PIXEL_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAHhlWElmTU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAATjAAAAAQAABOMAAAABAAOgAQADAAAAAQABAACgAgAEAAAAAQAAAAGgAwAEAAAAAQAAAAEAAAAAqmLrjwAAAAlwSFlzAADAZAAAwGQBJSP8gAAAAA1JREFUCB1jWKsqewEABDIBwOgwJ4MAAAAASUVORK5CYII=".unpack1(%q{m0})
+
+  test "a decoded PNG carries the decoder's CGImage rather than an RGBA copy" do
+    require 'echoes/kitty_graphics_appkit'
+    image = Echoes::KittyGraphics::AppKitPng.decode(ONE_PIXEL_PNG)
+    assert_equal [1, 1], [image[:width], image[:height]]
+    assert_kind_of Fiddle::Pointer, image[:cg_image]
+    refute image[:cg_image].null?
+    assert_nil image[:rgba], 'no full-size pixel copy should be made'
+    assert_equal 4, Echoes::KittyGraphics.image_bytes(image), 'the cache budget counts it by its dimensions'
+  end
 end
 
 class Echoes::KittyGraphicsChunkingTest < Test::Unit::TestCase

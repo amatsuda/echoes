@@ -514,6 +514,15 @@ class Echoes::ScreenTest < Test::Unit::TestCase
       assert_equal("X", @screen.grid[0][5].char)
     end
 
+    test "put_kitty_image takes an image that carries a CGImage and no RGBA" do
+      screen = Echoes::Screen.new(rows: 5, cols: 10)
+      screen.cell_pixel_width = 10.0
+      screen.cell_pixel_height = 20.0
+      screen.put_kitty_image(image: {cg_image: Object.new, width: 20, height: 40})
+      assert_equal 1, screen.placements.size
+      assert_equal [2, 2], [screen.placements.first[:cell_cols], screen.placements.first[:cell_rows]]
+    end
+
     test "put_kitty_image inside a bg multicell leaves the bg anchor and prior text anchors alive" do
       # The repro: a slide with a theme bg image (full-screen kitty
       # multicell at (0, 0)), a heading, a paragraph, then an `<img>`

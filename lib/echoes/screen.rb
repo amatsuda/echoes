@@ -310,7 +310,7 @@ module Echoes
       return if width <= 0 || height <= 0
       # Static images carry rgba; animated images carry the
       # NSBitmapImageRep instead. Either is acceptable.
-      return if image[:rgba].nil? && !image[:animated]
+      return if image[:rgba].nil? && image[:cg_image].nil? && !image[:animated]
       return if @cell_pixel_width.to_f <= 0 || @cell_pixel_height.to_f <= 0
 
       mc_cols = cells_w && cells_w > 0 ? cells_w : (width  / @cell_pixel_width ).ceil
