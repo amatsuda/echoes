@@ -271,10 +271,15 @@ module Echoes
     # one-shot tempfile it owns.
     #
     # The path arrives in the pane's output stream, so a remote host
-    # or a cat'ed file can name any path. Following kitty, the file
-    # must live under a temp directory, and a `t=t` file must carry
-    # `tty-graphics-protocol` in its name, or an `a=T,t=t` could
-    # delete an arbitrary document before even decoding it.
+    # or a cat'ed file can name any path. The spec's rules apply: a
+    # `t=f` path may be any regular file, symlinks followed, but never
+    # a device or other special file nor anything under /proc, /sys or
+    # /dev, and every read failure gets the one same error so the
+    # sender learns nothing about files it cannot read. A `t=t` file is
+    # deleted after reading, so it must also live under a temp
+    # directory and carry `tty-graphics-protocol` in its name, or an
+    # `a=T,t=t` could delete an arbitrary document before even
+    # decoding it.
     def resolve_transmission(decoded_payload, opts)
       case opts['t'].to_s
       when '', 'd'
@@ -295,9 +300,9 @@ module Echoes
     FILE_TRANSMISSION_MAX_BYTES = 64 * 1024 * 1024
     TEMP_FILE_MARKER = 'tty-graphics-protocol'
 
-    # Directories a t=f / t=t path may resolve into: the process's
-    # temp dir, /tmp, and $TMPDIR, each realpath'd (on macOS they
-    # sit under /private/...).
+    # Directories a t=t path may resolve into: the process's temp
+    # dir, /tmp, and $TMPDIR, each realpath'd (on macOS they sit
+    # under /private/...).
     def file_transmission_roots
       [Dir.tmpdir, '/tmp', ENV['TMPDIR']].compact.filter_map do |d|
         File.realpath(d)
@@ -306,13 +311,27 @@ module Echoes
       end.uniq
     end
 
-    # The realpath to read, or nil when the request is refused.
+    # The parts of the filesystem a transmission may not read from,
+    # checked on the path before anything is opened: merely opening
+    # some of these has side effects.
+    SENSITIVE_ROOTS = %w[/proc /sys /dev].freeze
+
+    def sensitive_path?(path)
+      SENSITIVE_ROOTS.any? { |root| path == root || path.start_with?(root + '/') }
+    end
+
+    # The realpath to read, or nil when the request is refused. The
+    # size cap is Echoes' own bound on what one transmission may pull
+    # into memory, like the decode caps.
     def file_transmission_path(path, medium)
-      return nil if path.empty? || path.include?("\0")
-      return nil if medium == 't' && !File.basename(path).include?(TEMP_FILE_MARKER)
-      return nil if File.lstat(path).symlink?
+      return nil if path.empty? || path.include?("\0") || sensitive_path?(path)
+      if medium == 't'
+        return nil unless File.basename(path).include?(TEMP_FILE_MARKER)
+        return nil if File.lstat(path).symlink?   # a delete must not reach through a link
+      end
       real = File.realpath(path)
-      return nil unless file_transmission_roots.any? { |root| real.start_with?(root + '/') }
+      return nil if sensitive_path?(real)
+      return nil if medium == 't' && file_transmission_roots.none? { |root| real.start_with?(root + '/') }
       st = File.stat(real)
       return nil unless st.file? && st.readable? && st.size <= FILE_TRANSMISSION_MAX_BYTES
       real

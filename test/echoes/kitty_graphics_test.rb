@@ -213,15 +213,32 @@ class Echoes::KittyGraphicsTest < Test::Unit::TestCase
     Dir.mktmpdir('kitty-outside', __dir__) { |dir| yield dir }
   end
 
-  test "t=f refuses a file outside the temp directories and leaves it alone" do
+  test "t=f reads a regular file outside the temp directories, as the spec allows" do
     with_non_temp_dir do |dir|
-      path = File.join(dir, 'document.png')
-      File.binwrite(path, "SECRET")
-      Echoes::KittyGraphics.handle_chunk(@state, "a=T,t=f,i=5,f=100", b64(path),
-                                          screen: @screen, writer: @writer)
-      assert_empty @screen.images
-      assert_includes @writes.first, 'ENOENT'
-      assert File.exist?(path)
+      path = File.join(dir, 'slide.png')
+      File.binwrite(path, "SLIDE")
+      Echoes::KittyGraphics.stub_decoder("SLIDE" => {rgba: 'S', width: 3, height: 3}) do
+        Echoes::KittyGraphics.handle_chunk(@state, "a=T,t=f,i=5,f=100", b64(path),
+                                            screen: @screen, writer: @writer)
+      end
+      assert_equal 1, @screen.images.size
+      assert File.exist?(path), "t=f leaves the file in place"
+    end
+  end
+
+  test "t=f refuses a special file with the same error as a missing one" do
+    Echoes::KittyGraphics.handle_chunk(@state, "a=T,t=f,i=5,f=100", b64('/dev/null'),
+                                        screen: @screen, writer: @writer)
+    assert_empty @screen.images
+    assert_includes @writes.first, 'ENOENT'
+  end
+
+  test "t=f refuses paths under the sensitive system directories before opening them" do
+    %w[/proc/self/mem /sys/kernel /dev/stdin /dev].each do |path|
+      assert Echoes::KittyGraphics.sensitive_path?(path), path
+    end
+    %w[/tmp/x /Users/me/devices.png /procfs].each do |path|
+      refute Echoes::KittyGraphics.sensitive_path?(path), path
     end
   end
 
@@ -247,16 +264,33 @@ class Echoes::KittyGraphicsTest < Test::Unit::TestCase
     end
   end
 
-  test "t=f refuses a symlink that points outside the temp directories" do
+  test "t=f follows a symlink, as the spec requires" do
     with_non_temp_dir do |outside|
       target = File.join(outside, 'real.png')
       File.binwrite(target, "REAL")
       Dir.mktmpdir do |dir|
         link = File.join(dir, 'link.png')
         File.symlink(target, link)
-        Echoes::KittyGraphics.handle_chunk(@state, "a=T,t=f,i=8,f=100", b64(link),
+        Echoes::KittyGraphics.stub_decoder("REAL" => {rgba: 'R', width: 4, height: 4}) do
+          Echoes::KittyGraphics.handle_chunk(@state, "a=T,t=f,i=8,f=100", b64(link),
+                                              screen: @screen, writer: @writer)
+        end
+        assert_equal 1, @screen.images.size
+      end
+    end
+  end
+
+  test "t=t still refuses a symlink into the temp directories, since it would delete through it" do
+    with_non_temp_dir do |outside|
+      target = File.join(outside, 'tty-graphics-protocol-real.png')
+      File.binwrite(target, "REAL")
+      Dir.mktmpdir do |dir|
+        link = File.join(dir, 'tty-graphics-protocol-link.png')
+        File.symlink(target, link)
+        Echoes::KittyGraphics.handle_chunk(@state, "a=T,t=t,i=8,f=100", b64(link),
                                             screen: @screen, writer: @writer)
         assert_empty @screen.images
+        assert File.exist?(target)
       end
     end
   end
