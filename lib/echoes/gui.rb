@@ -3927,7 +3927,7 @@ module Echoes
     # if the cursor is hovering over the tab bar, and returns the
     # NSDragOperation we'd accept on drop. Triggers a redraw so the
     # insertion-marker line reflects the latest cursor position.
-    def update_drag_target(sender)
+    public def update_drag_target(sender)
       pb = ObjC::MSG_PTR.call(sender, ObjC.sel('draggingPasteboard'))
       type = ObjC.nsstring(ObjC::EchoesPasteboardTypeTab)
       has_tab_type = !ObjC::MSG_PTR_1.call(pb, ObjC.sel('availableTypeFromArray:'),
@@ -3967,7 +3967,7 @@ module Echoes
       screen_x >= wx && screen_x < wx + ww && screen_y >= wy && screen_y < wy + wh
     end
 
-    def clear_drag_target
+    public def clear_drag_target
       return unless @drag_insertion_index
       @drag_insertion_index = nil
       ObjC::MSG_VOID_I.call(@view, ObjC.sel('setNeedsDisplay:'), 1) if @view
@@ -3997,7 +3997,7 @@ module Echoes
     # the user dropped outside any drop target, which is our tear-
     # out signal: spawn a new window around the dragged tab and
     # remove it from the source window.
-    def tab_drag_ended(source_view_ptr, screen_x, screen_y, operation)
+    public def tab_drag_ended(source_view_ptr, screen_x, screen_y, operation)
       src_ws = @view_to_ws[source_view_ptr.to_i]
       return unless src_ws
 
@@ -4919,14 +4919,14 @@ module Echoes
 
     # windowShouldClose: (the red button). The windowWillClose:
     # observer does the bookkeeping once this has said yes.
-    def window_should_close(view_ptr)
+    public def window_should_close(view_ptr)
       ws = @view_to_ws[view_ptr.to_i]
       return true unless ws
       confirm_discard_unsaved?(ws[:tabs].to_a.flat_map(&:panes))
     end
 
     # applicationShouldTerminate: (Cmd+Q) across every window.
-    def application_should_terminate?
+    public def application_should_terminate?
       save_window_state
       confirm_discard_unsaved?(@window_states.flat_map { |ws| ws[:tabs].to_a.flat_map(&:panes) })
     end

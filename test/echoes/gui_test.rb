@@ -890,3 +890,18 @@ class Echoes::GUIKittyKeyboardTest < Test::Unit::TestCase
     assert_nil Echoes::GUI.modifier_key_change(63, 0), "the fn key has no protocol code"
   end
 end
+
+# Every method a Fiddle closure calls on the GUI goes through an
+# explicit receiver (`gui.name`), so it has to be public: a `private`
+# section above its definition turns Cmd+Q, the red button or a drag
+# callback into a NoMethodError inside the delegate.
+class Echoes::GUIClosureVisibilityTest < Test::Unit::TestCase
+  GUI_SOURCE = File.expand_path('../../lib/echoes/gui.rb', __dir__)
+
+  test "methods called from closures with an explicit receiver are public" do
+    called = File.read(GUI_SOURCE).scan(/\bgui\.([a-z_]+[?!]?)/).flatten.uniq.sort
+    assert_operator called.size, :>, 20, 'the scan should find the delegate callbacks'
+    hidden = called.reject { |name| Echoes::GUI.public_method_defined?(name) }
+    assert_empty hidden, "called through `gui.` from a closure but not public"
+  end
+end
