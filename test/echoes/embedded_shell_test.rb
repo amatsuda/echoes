@@ -192,14 +192,46 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
     @shell.submit_and_wait("true")  # waits for the prior sleep too
   end
 
+  # Processes under the helper, as [pid, command name] pairs.
+  def helper_descendants
+    rows = IO.popen(['ps', '-axo', 'pid=,ppid=,comm='], &:read).lines.map do |line|
+      pid, ppid, comm = line.split(' ', 3)
+      [pid.to_i, ppid.to_i, File.basename(comm.to_s.strip)]
+    end
+    found = []
+    frontier = [@shell.instance_variable_get(:@helper_pid)]
+    until frontier.empty?
+      parent = frontier.shift
+      rows.each do |pid, ppid, comm|
+        next unless ppid == parent
+        found << [pid, comm]
+        frontier << pid
+      end
+    end
+    found
+  end
+
+  # A Ctrl-C only reaches a command that has started; one that lands
+  # while the shell is still getting to the command is ignored, as in
+  # any shell. Wait for the process the command forks before sending
+  # one: a slow machine (CI) takes longer than any fixed pause to get
+  # there.
+  def wait_for_command(name, timeout: 10)
+    deadline = Time.now + timeout
+    until helper_descendants.any? { |_, comm| comm == name }
+      flunk "no #{name} process started under the helper within #{timeout}s" if Time.now > deadline
+      sleep 0.02
+    end
+  end
+
   test "Ctrl-C interrupts a simple long-running external command" do
     # The helper is the session leader and ctty owner; ETX on the
     # master → SIGINT to the foreground pgrp → the forked /bin/sleep
     # terminates. The helper itself ignores SIGINT (Ruby trap with
     # empty block) so it stays alive across commands.
-    t0 = Time.now
     @shell.submit_line("/bin/sleep 5")
-    sleep 0.5  # let the helper actually fork & exec /bin/sleep
+    wait_for_command('sleep')
+    t0 = Time.now
     @shell.interrupt
     deadline = Time.now + 3
     sleep 0.05 while @shell.running? && Time.now < deadline
@@ -214,9 +246,9 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
     # the *currently-running* sleep AND propagate up so the loop body
     # exits without starting the next iteration. We use a short overall
     # deadline so a regression is unmistakable.
-    t0 = Time.now
     @shell.submit_line("for i in 1 2 3; do /bin/sleep 5; done")
-    sleep 0.5  # let the loop start its first sleep
+    wait_for_command('sleep')
+    t0 = Time.now
     @shell.interrupt
     deadline = Time.now + 4
     sleep 0.05 while @shell.running? && Time.now < deadline
@@ -232,7 +264,7 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
     # a second Ctrl-C landing in that window used to raise a fresh
     # Interrupt out of the handler and kill the helper.
     @shell.submit_line(%q{/bin/sh -c "trap \"\" INT; /bin/sleep 1"})
-    sleep 0.5
+    wait_for_command('sh')
     @shell.interrupt
     sleep 0.05
     @shell.interrupt
@@ -252,7 +284,7 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
     @shell.submit_and_wait("(/bin/sleep 0.6; exit 3) &")
     @shell.read_available_output
     @shell.submit_line(%q{/bin/sh -c "trap \"\" INT; /bin/sleep 1"})
-    sleep 0.5
+    wait_for_command('sh')
     @shell.interrupt
     deadline = Time.now + 3
     sleep 0.05 while @shell.running? && Time.now < deadline
@@ -267,7 +299,7 @@ class Echoes::EmbeddedShellTest < Test::Unit::TestCase
     @shell.submit_and_wait("false")
     assert_equal 1, @shell.last_status
     @shell.submit_line("/bin/sleep 5")
-    sleep 0.5
+    wait_for_command('sleep')
     @shell.interrupt
     deadline = Time.now + 3
     sleep 0.05 while @shell.running? && Time.now < deadline
