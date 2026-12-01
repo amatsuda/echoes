@@ -40,6 +40,22 @@ open EchoesEmbed.app     # GUI with rubish embedded per pane
 bundle exec exe/echoes -t  # TTY mode
 ```
 
+### On Spinel (Fluxpinel)
+
+Echoes also runs on [Spinel](https://github.com/matz/spinel) through [Fluxpinel](https://github.com/hasumikin/fluxpinel), the Ruby interpreter that lives inside the Spinel runtime, so a terminal needs no CRuby at run time. Build Fluxpinel as its README says (`make deps`, `make gems`, `make`), then point the launchers at the binary with `RUBY`:
+
+```sh
+RUBY=/path/to/fluxpinel/build/fluxpinel Echoes.app/Contents/MacOS/Echoes
+RUBY=/path/to/fluxpinel/build/fluxpinel EchoesEmbed.app/Contents/MacOS/EchoesEmbed
+/path/to/fluxpinel/build/fluxpinel -Ilib exe/echoes -t   # TTY mode
+```
+
+Fluxpinel finds the gems of its own build (reline among them) but has no RubyGems of its own, so the embedded shell and the editor find rubish and rvim through `RUBYLIB`:
+
+```sh
+export RUBYLIB=/path/to/rubish/lib:/path/to/rvim/lib
+```
+
 ## What's in the box
 
 - **Echoes.app** — terminal mode. Spawns the user's `$SHELL` per
