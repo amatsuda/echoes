@@ -234,7 +234,10 @@ Accepts the standard kitty `s/w/n/d/v/h` keys plus:
   Proportional fonts (Helvetica, Noto Serif, …) are measured
   per-glyph at layout time so the cells reserved match the actual
   rendered width — `Hello` in Noto Serif at 2× lays out cleanly
-  without overflow or gaps.
+  without overflow or gaps. A bold run is measured in the bold
+  variant. The reservation never exceeds `s × source_chars`, so a
+  font wider than the grid overhangs rather than shifting the rest
+  of the line.
 - `grid=1` — with `f=`, reserve `s × source_chars` cells instead of
   the measured width. Lines of the same display width then end at
   the same column whatever the font measures, which the padded

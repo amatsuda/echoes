@@ -292,7 +292,7 @@ class Echoes::ParserTest < Test::Unit::TestCase
     # 12px per character on 8px cells: "Hi" measures ceil(24 / 8) = 3
     # cells; its cell-grid count at scale 2 is 4.
     @screen.cell_pixel_width = 8.0
-    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d) { text.length * 12.0 }
+    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d, _bold) { text.length * 12.0 }
 
     @parser.feed("\e]7772;multicell;s=2:f=Noto Serif;Hi\x07")
     assert_equal(3, @screen.grid[0][0].multicell[:cols])

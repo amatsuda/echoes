@@ -381,7 +381,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
     # instead skip past the tallest multicell on the current row.
     screen = Echoes::Screen.new(rows: 30, cols: 20)
     screen.cell_pixel_width = 12.0
-    screen.glyph_measurer = ->(text, _f, scale, _, _) { text.length * 12.0 * scale }
+    screen.glyph_measurer = ->(text, _f, scale, _, _, _bold) { text.length * 12.0 * scale }
 
     # Place a scale-4 multicell at (0, 0). With 4 chars × scale 4 = 16
     # cells, it claims (0..3, 0..15) → cursor lands at (0, 16).
@@ -440,7 +440,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
       # Stub the host measurer so the family-set-halign-0 branch
       # treats this string as a whole-string proportional anchor
       # (the case the bug occurs on).
-      @screen.glyph_measurer = ->(text, _f, scale, _fn, _fd) { text.length * 12.0 * scale }
+      @screen.glyph_measurer = ->(text, _f, scale, _fn, _fd, _bold) { text.length * 12.0 * scale }
     end
 
     test "lower multicell only claims its own cells; upper anchor stays alive" do
@@ -533,7 +533,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
       screen = Echoes::Screen.new(rows: 30, cols: 80)
       screen.cell_pixel_width = 12.0
       screen.cell_pixel_height = 24.0
-      screen.glyph_measurer = ->(text, _f, scale, _fn, _fd) { text.length * 12.0 * scale }
+      screen.glyph_measurer = ->(text, _f, scale, _fn, _fd, _bold) { text.length * 12.0 * scale }
       # Bg image at (0, 0), full screen.
       screen.move_cursor(0, 0)
       screen.put_kitty_image(rgba: "\x00" * 8, width: 2, height: 2,
@@ -632,7 +632,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
     # scale 2 × 5 characters = 10. The next run starts where the glyphs
     # end instead of 2 cells further right.
     @screen.cell_pixel_width = 8.0
-    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d) { text.length * 12.0 }
+    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d, _bold) { text.length * 12.0 }
 
     @screen.put_multicell("Hello", scale: 2, width: 0, frac_n: 0, frac_d: 0,
                           valign: 0, halign: 0, family: "Noto Serif")
@@ -653,7 +653,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
     # the same display width then end at the same column, which a
     # code block's background needs.
     @screen.cell_pixel_width = 8.0
-    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d) { text.length * 12.0 }
+    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d, _bold) { text.length * 12.0 }
 
     @screen.put_multicell("Hello", scale: 2, width: 0, frac_n: 0, frac_d: 0,
                           valign: 0, halign: 0, family: "Noto Serif", grid: true)
@@ -663,6 +663,49 @@ class Echoes::ScreenTest < Test::Unit::TestCase
     assert_equal(10, anchor.multicell[:cols])
     assert_equal(:cont, @screen.grid[0][9].multicell)
     assert_equal(10, @screen.cursor.col)
+  end
+
+  test "put_multicell with family measures a bold run with the bold font" do
+    # The renderer draws a bold cell with the bold variant of the
+    # family, which is wider; measuring it with the regular font
+    # reserves too few cells and the next run draws over its end.
+    @screen.cell_pixel_width = 8.0
+    @screen.glyph_measurer = ->(text, _f, _s, _fn, _fd, bold) { text.length * (bold ? 14.0 : 12.0) }
+
+    @screen.set_graphics([1])
+    @screen.put_multicell("Hello", scale: 2, width: 0, frac_n: 0, frac_d: 0,
+                          valign: 0, halign: 0, family: "Noto Serif")
+
+    # 5 × 14px = 70px → ceil(70 / 8) = 9 cells, not the regular 8.
+    assert_equal(9, @screen.grid[0][0].multicell[:cols])
+  end
+
+  test "put_multicell with family reserves at most the cell-grid count" do
+    # A font wider than the grid measures more cells than
+    # `scale × source_chars`. Reserving them would push the rest of a
+    # line laid out in grid columns past the right edge, so the run
+    # keeps the grid count and its glyphs overhang as before.
+    @screen = Echoes::Screen.new(rows: 5, cols: 12)
+    @screen.cell_pixel_width = 8.0
+    @screen.glyph_measurer = ->(text, _f, _s, _fn, _fd, _bold) { text.length * 20.0 }
+
+    @screen.put_multicell("Hello", scale: 1, width: 0, frac_n: 0, frac_d: 0,
+                          valign: 0, halign: 0, family: "Wide")
+    @screen.put_multicell("World", scale: 1, width: 0, frac_n: 0, frac_d: 0,
+                          valign: 0, halign: 0, family: "Wide")
+
+    assert_equal(5, @screen.grid[0][0].multicell[:cols])
+    assert_equal("World", @screen.grid[0][5].char)
+  end
+
+  test "put_multicell with family falls back to the cell grid when the measure is not finite" do
+    @screen.cell_pixel_width = 8.0
+    @screen.glyph_measurer = ->(_text, _f, _s, _fn, _fd, _bold) { Float::NAN }
+
+    @screen.put_multicell("Hello", scale: 2, width: 0, frac_n: 0, frac_d: 0,
+                          valign: 0, halign: 0, family: "Broken")
+
+    assert_equal(10, @screen.grid[0][0].multicell[:cols])
   end
 
   test "put_multicell with family but no glyph_measurer falls back to per-grapheme" do
@@ -700,7 +743,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
     # which would be 16px). source_chars=5 → 5*2=10 cells; measured
     # width = 5*30 = 150px → ceil(150/8) = 19 cells. Block must be
     # max(10, 19) = 19 so the proportional glyphs fit.
-    @screen.glyph_measurer = ->(text, _f, _s, _, _) { text.length * 30.0 }
+    @screen.glyph_measurer = ->(text, _f, _s, _, _, _bold) { text.length * 30.0 }
 
     @screen.put_multicell("Hello", scale: 2, width: 0, frac_n: 0, frac_d: 0,
                           valign: 0, halign: 2, family: "BigFont")
@@ -716,7 +759,7 @@ class Echoes::ScreenTest < Test::Unit::TestCase
     # s × source_chars = 5*2 = 10 cells; measured = 5*8 = 40px → 5
     # cells. max(10, 5) = 10. Block stays at 10 cells so the
     # narrow glyphs are centered with margins on both sides.
-    @screen.glyph_measurer = ->(text, _f, _s, _, _) { text.length * 8.0 }
+    @screen.glyph_measurer = ->(text, _f, _s, _, _, _bold) { text.length * 8.0 }
 
     @screen.put_multicell("Hello", scale: 2, width: 0, frac_n: 0, frac_d: 0,
                           valign: 0, halign: 2, family: "TightFont")

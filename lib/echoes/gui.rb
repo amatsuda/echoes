@@ -4509,13 +4509,19 @@ module Echoes
     # proportional font family (`f=`) without an explicit `w=`.
     # Returns the AppKit-measured pixel width of `text` in `family`
     # at the effective rendered size — Screen rounds up to whole
-    # cells from there.
-    def measure_glyph(text, family, scale, frac_n, frac_d)
+    # cells from there. `bold` measures the bold variant, which the
+    # renderer swaps in for a bold cell.
+    def measure_glyph(text, family, scale, frac_n, frac_d, bold = false)
       effective_scale = scale.to_f
       if frac_d > 0 && frac_n > 0
         effective_scale *= frac_n.to_f / frac_d.to_f
       end
       font = ObjC.retain(create_nsfont(@font_size * effective_scale, family: family))
+      if bold
+        regular = font
+        font = ObjC.retain(create_bold_nsfont(regular))
+        ObjC.release(regular)
+      end
       attrs = ObjC.nsdict(ObjC::NSFontAttributeName => font)
 
       # Decompose: whitespace gets counted as ONE TERMINAL CELL per char

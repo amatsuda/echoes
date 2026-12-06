@@ -246,32 +246,36 @@ module Echoes
         source_chars = text.each_grapheme_cluster.sum { |g| char_width(g) }
         mc_cols = scale * source_chars
         if family && @glyph_measurer && @cell_pixel_width && @cell_pixel_width > 0
-          measured_px = @glyph_measurer.call(text, family, scale, frac_n, frac_d).to_f
-          measured_cells = (measured_px / @cell_pixel_width).ceil
-          mc_cols = [mc_cols, measured_cells].max
+          measured_cells = measured_multicell_cols(text, family, scale, frac_n, frac_d)
+          mc_cols = [mc_cols, measured_cells].max if measured_cells
         end
         mc_cols = [mc_cols, 1].max
         place_multicell_block(text, mc_cols, mc_rows, scale, frac_n, frac_d, valign, halign, family, flip_h, flip_v)
       elsif family && @glyph_measurer && @cell_pixel_width && @cell_pixel_width > 0
-        if grid
-          # `grid=1`: reserve `scale × source_chars` cells, the count the
-          # auto-width branch produces. The measured width differs from
-          # line to line even at the same display width (a CJK fallback
-          # glyph is not exactly 2 × M wide, a font's space is not one
-          # cell wide), so lines that must end at the same column, like
-          # the padded lines of a code block with a background, ask for
-          # this.
-          source_chars = text.each_grapheme_cluster.sum { |g| char_width(g) }
-          mc_cols = [scale * source_chars, 1].max
-        else
-          # Reserve the width the host measures for the text in this
-          # font, rounded up to whole cells, so the next run starts
-          # where the glyphs end. With the cell-grid count a font
-          # narrower than the grid leaves a gap after every run, which
-          # shows wherever a line is split into runs (bold, a color).
-          measured_px = @glyph_measurer.call(text, family, scale, frac_n, frac_d).to_f
-          mc_cols = [(measured_px / @cell_pixel_width).ceil, 1].max
+        # `grid=1` reserves `scale × source_chars` cells, the count the
+        # auto-width branch produces. The measured width differs from
+        # line to line even at the same display width (a CJK fallback
+        # glyph is not exactly 2 × M wide, a font's space is not one
+        # cell wide), so lines that must end at the same column, like
+        # the padded lines of a code block with a background, ask for
+        # this.
+        #
+        # Otherwise reserve the width the host measures for the text in
+        # this font, rounded up to whole cells, so the next run starts
+        # where the glyphs end. With the cell-grid count a font
+        # narrower than the grid leaves a gap after every run, which
+        # shows wherever a line is split into runs (bold, a color).
+        # The measure never exceeds the grid count: emitters lay a line
+        # out in grid columns, and a font wider than the grid reserving
+        # more would wrap the rest of the line early, or drop a run
+        # wider than the screen. Its glyphs overhang instead.
+        source_chars = text.each_grapheme_cluster.sum { |g| char_width(g) }
+        mc_cols = scale * source_chars
+        unless grid
+          measured_cells = measured_multicell_cols(text, family, scale, frac_n, frac_d)
+          mc_cols = [mc_cols, measured_cells].min if measured_cells
         end
+        mc_cols = [mc_cols, 1].max
         place_multicell_block(text, mc_cols, mc_rows, scale, frac_n, frac_d, valign, halign, family, flip_h, flip_v)
       else
         # Auto width: each grapheme gets its own block (monospace
@@ -282,6 +286,17 @@ module Echoes
           place_multicell_block(grapheme, mc_cols, mc_rows, scale, frac_n, frac_d, valign, halign, family, flip_h, flip_v)
         end
       end
+    end
+
+    # Cells the host measures `text` to take in `family`, measured in
+    # the bold variant when the current attributes are bold, as the
+    # renderer draws it. nil when the measure is not a finite number,
+    # so the caller keeps its cell-grid count.
+    private def measured_multicell_cols(text, family, scale, frac_n, frac_d)
+      measured_px = @glyph_measurer.call(text, family, scale, frac_n, frac_d, @attrs.bold).to_f
+      return unless measured_px.finite?
+
+      (measured_px / @cell_pixel_width).ceil
     end
 
     # Place a Kitty-graphics-protocol image as a multicell anchor.
