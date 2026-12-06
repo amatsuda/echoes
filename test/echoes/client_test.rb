@@ -99,6 +99,11 @@ class Echoes::ClientTest < Test::Unit::TestCase
     assert_equal 2, mc[:scale]
   end
 
+  test "styled_text appends grid=1 when grid is set" do
+    Echoes::Client.styled_text("x  ", scale: 2, family: "Menlo", grid: true, io: @io)
+    assert_equal "\e]7772;multicell;s=2:f=Menlo:grid=1;x  \a", @io.string
+  end
+
   test "capture emits an OSC 7772 sequence carrying the path" do
     Echoes::Client.capture('/tmp/snap.png', io: @io)
     assert_equal "\e]7772;capture;/tmp/snap.png\a", @io.string

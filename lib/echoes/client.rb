@@ -96,8 +96,12 @@ module Echoes
     # Examples:
     #   Echoes::Client.styled_text("Title",  scale: 3)                          # OSC 66, portable
     #   Echoes::Client.styled_text("Title",  scale: 3, family: "Helvetica Neue") # OSC 7772, Echoes-only
+    #
+    # `grid: true` (with `family:`) reserves `scale × display width`
+    # cells instead of the width the font measures, so padded lines of
+    # the same display width end at the same column.
     def styled_text(text, scale: 1, width: nil, frac_n: nil, frac_d: nil,
-                    valign: nil, halign: nil, family: nil, io: $stdout)
+                    valign: nil, halign: nil, family: nil, grid: false, io: $stdout)
       meta = +"s=#{scale}"
       meta << ":w=#{width}"   if width
       meta << ":n=#{frac_n}"  if frac_n
@@ -106,6 +110,7 @@ module Echoes
       meta << ":h=#{halign}"  if halign
       if family
         meta << ":f=#{family}"
+        meta << ":grid=1" if grid
         io.write("\e]7772;multicell;#{meta};#{text}\a")
       else
         io.write("\e]66;#{meta};#{text}\a")
