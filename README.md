@@ -235,6 +235,10 @@ Accepts the standard kitty `s/w/n/d/v/h` keys plus:
   per-glyph at layout time so the cells reserved match the actual
   rendered width — `Hello` in Noto Serif at 2× lays out cleanly
   without overflow or gaps.
+- `grid=1` — with `f=`, reserve `s × source_chars` cells instead of
+  the measured width. Lines of the same display width then end at
+  the same column whatever the font measures, which the padded
+  lines of a code block with a background need.
 - `flip=h|v|hv` — mirror the rendered glyph(s) horizontally,
   vertically, or both. Handy for direction-having emojis (e.g.
   flipping 🐇 to face the other way).

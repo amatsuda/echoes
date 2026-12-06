@@ -226,7 +226,7 @@ module Echoes
     end
 
     def put_multicell(text, scale:, width:, frac_n:, frac_d:, valign:, halign:,
-                       family: nil, flip_h: false, flip_v: false)
+                       family: nil, flip_h: false, flip_v: false, grid: false)
       mc_rows = scale
 
       if width > 0
@@ -253,24 +253,25 @@ module Echoes
         mc_cols = [mc_cols, 1].max
         place_multicell_block(text, mc_cols, mc_rows, scale, frac_n, frac_d, valign, halign, family, flip_h, flip_v)
       elsif family && @glyph_measurer && @cell_pixel_width && @cell_pixel_width > 0
-        # Reserve exactly `scale × source_chars` cells — the same
-        # cell-grid count the auto-width branch produces — even when a
-        # family is specified. The host's font measurement (via
-        # @glyph_measurer / -[NSString sizeWithAttributes:]) varies
-        # subtly across fonts even for monospace text: CJK fallback
-        # glyphs can advance slightly more or less than 2 × M, and a
-        # font's space-advance differs from @cell_width. Using the
-        # measured cell count made code-block backgrounds
-        # non-rectangular: a line with CJK content measured wider
-        # than a pure-Latin line of the same display_width, and a
-        # line of all-whitespace pad collapsed below cell-grid.
-        # Treating the family-set path as cell-grid-aligned keeps the
-        # bg block rectangular and matches the renderer's
-        # display_width pad math; per-glyph kerning and proportional
-        # widths still happen at draw time, just clamped to the same
-        # column the auto-width path would have used.
-        source_chars = text.each_grapheme_cluster.sum { |g| char_width(g) }
-        mc_cols = [scale * source_chars, 1].max
+        if grid
+          # `grid=1`: reserve `scale × source_chars` cells, the count the
+          # auto-width branch produces. The measured width differs from
+          # line to line even at the same display width (a CJK fallback
+          # glyph is not exactly 2 × M wide, a font's space is not one
+          # cell wide), so lines that must end at the same column, like
+          # the padded lines of a code block with a background, ask for
+          # this.
+          source_chars = text.each_grapheme_cluster.sum { |g| char_width(g) }
+          mc_cols = [scale * source_chars, 1].max
+        else
+          # Reserve the width the host measures for the text in this
+          # font, rounded up to whole cells, so the next run starts
+          # where the glyphs end. With the cell-grid count a font
+          # narrower than the grid leaves a gap after every run, which
+          # shows wherever a line is split into runs (bold, a color).
+          measured_px = @glyph_measurer.call(text, family, scale, frac_n, frac_d).to_f
+          mc_cols = [(measured_px / @cell_pixel_width).ceil, 1].max
+        end
         place_multicell_block(text, mc_cols, mc_rows, scale, frac_n, frac_d, valign, halign, family, flip_h, flip_v)
       else
         # Auto width: each grapheme gets its own block (monospace
