@@ -524,12 +524,12 @@ module Echoes
     # the second field of OSC 66 (and of OSC 7772 ;multicell).
     # `allow_extensions: false` accepts only the kitty spec keys
     # (s/w/n/d/v/h) so OSC 66 stays strictly compatible with other
-    # terminals — Echoes-private knobs (f=family, flip=h|v|hv) are
+    # terminals — Echoes-private knobs (f=family, flip=h|v|hv, grid=1) are
     # routed through OSC 7772 ;multicell, where collisions with a
     # future kitty spec extension can't surprise emitters.
     def parse_multicell_meta(meta_str, allow_extensions:)
       params = {scale: 1, width: 0, frac_n: 0, frac_d: 0, valign: 0, halign: 0,
-                 family: nil, flip_h: false, flip_v: false}
+                 family: nil, flip_h: false, flip_v: false, grid: false}
       meta_str.to_s.split(':').each do |pair|
         k, v = pair.split('=', 2)
         next unless v
@@ -551,6 +551,10 @@ module Echoes
           # because ':' is the meta-field separator — use ',' or
           # omit the colon (e.g. "Helvetica Neue", not "Foo:Italic").
           params[:family] = v if allow_extensions && !v.empty?
+        when 'grid'
+          # `grid=1` reserves `scale × source_chars` cells for a
+          # run with a family instead of its measured width.
+          params[:grid] = v == '1' if allow_extensions
         when 'flip'
           # Mirror the rendered glyph(s). `flip=h` horizontal,
           # `flip=v` vertical, `flip=hv` / `flip=vh` both. Handy

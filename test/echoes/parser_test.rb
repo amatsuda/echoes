@@ -288,6 +288,19 @@ class Echoes::ParserTest < Test::Unit::TestCase
     assert_nil(mc[:family])
   end
 
+  test "OSC 7772 ;multicell reserves the measured width, or the cell grid with grid=1" do
+    # 12px per character on 8px cells: "Hi" measures ceil(24 / 8) = 3
+    # cells; its cell-grid count at scale 2 is 4.
+    @screen.cell_pixel_width = 8.0
+    @screen.glyph_measurer = ->(text, _family, _scale, _frac_n, _frac_d) { text.length * 12.0 }
+
+    @parser.feed("\e]7772;multicell;s=2:f=Noto Serif;Hi\x07")
+    assert_equal(3, @screen.grid[0][0].multicell[:cols])
+
+    @parser.feed("\e]7772;multicell;s=2:f=Noto Serif:grid=1;Hi\x07")
+    assert_equal(4, @screen.grid[0][3].multicell[:cols])
+  end
+
   test "OSC 7772 ;multicell flip=h sets flip_h" do
     @parser.feed("\e]7772;multicell;s=2:flip=h;\u{1F407}\x07")
     mc = @screen.grid[0][0].multicell
